@@ -107,14 +107,19 @@ export async function saveSettings(settings: WeightSettings): Promise<void> {
 export interface LoadedAppState {
   settings: WeightSettings;
   sessions: WorkoutSession[];
+  syncError: string | null;
 }
 
 export async function loadAppState(): Promise<LoadedAppState> {
-  const [prefs, sessions] = await Promise.all([loadSettings(), loadSessions()]);
+  const [prefs, sessionsResult] = await Promise.all([
+    loadSettings(),
+    loadSessionsWithStatus(),
+  ]);
+  const { sessions, error: syncError } = sessionsResult;
   const latest = sessions[0];
 
   if (!latest) {
-    return { settings: prefs, sessions };
+    return { settings: prefs, sessions, syncError };
   }
 
   // Prefill weights, adders, rounds, and RDL mode from the most recent completed workout (SQL / local)
@@ -134,13 +139,21 @@ export async function loadAppState(): Promise<LoadedAppState> {
     rdlMode: latest.rdlMode,
   };
 
-  return { settings, sessions };
+  return { settings, sessions, syncError };
 }
 
 export async function loadSessions(): Promise<WorkoutSession[]> {
+  const { sessions } = await loadSessionsWithStatus();
+  return sessions;
+}
+
+export async function loadSessionsWithStatus(): Promise<{
+  sessions: WorkoutSession[];
+  error: string | null;
+}> {
   const local = readLocalSessions();
   const supabase = getSupabaseClient();
-  if (!supabase) return local;
+  if (!supabase) return { sessions: local, error: null };
 
   try {
     const { data, error } = await supabase
@@ -149,7 +162,11 @@ export async function loadSessions(): Promise<WorkoutSession[]> {
       .order("completed_at", { ascending: false })
       .limit(30);
 
-    if (error || !data) return local;
+    if (error) {
+      console.error("Supabase loadSessions error:", error);
+      return { sessions: local, error: error.message };
+    }
+    if (!data) return { sessions: local, error: null };
 
     const mapped: WorkoutSession[] = data.map((row) => ({
       id: String(row.id),
@@ -166,23 +183,29 @@ export async function loadSessions(): Promise<WorkoutSession[]> {
     }));
 
     writeLocalSessions(mapped);
-    return mapped;
-  } catch {
-    return local;
+    return { sessions: mapped, error: null };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Failed to load sessions";
+    console.error("Supabase loadSessions exception:", err);
+    return { sessions: local, error: msg };
   }
 }
 
-export async function saveSession(session: WorkoutSession): Promise<void> {
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function saveSession(
+  session: WorkoutSession
+): Promise<{ savedToCloud: boolean; error: string | null }> {
   const existing = readLocalSessions();
   const updated = [session, ...existing.filter((s) => s.id !== session.id)].slice(0, 30);
   writeLocalSessions(updated);
 
   const supabase = getSupabaseClient();
-  if (!supabase) return;
+  if (!supabase) return { savedToCloud: false, error: null };
 
   try {
-    await supabase.from("workout_sessions").insert({
-      id: session.id,
+    const payload: Record<string, unknown> = {
       completed_at: session.completedAt,
       duration_seconds: session.durationSeconds,
       rounds: session.rounds,
@@ -193,8 +216,20 @@ export async function saveSession(session: WorkoutSession): Promise<void> {
       unit: session.unit,
       tempo_flags: session.tempoFlags,
       notes: session.notes ?? null,
-    });
-  } catch {
-    // Saved locally as fallback
+    };
+    if (UUID_REGEX.test(session.id)) {
+      payload.id = session.id;
+    }
+
+    const { error } = await supabase.from("workout_sessions").insert(payload);
+    if (error) {
+      console.error("Supabase saveSession error:", error);
+      return { savedToCloud: false, error: error.message };
+    }
+    return { savedToCloud: true, error: null };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Failed to save session";
+    console.error("Supabase saveSession exception:", err);
+    return { savedToCloud: false, error: msg };
   }
 }

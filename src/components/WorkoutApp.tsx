@@ -56,14 +56,17 @@ export function WorkoutApp() {
   const [tempoFlags, setTempoFlags] = useState<ExerciseId[]>([]);
   const [completedSession, setCompletedSession] =
     useState<WorkoutSession | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<string | null>(null);
 
   useWakeLock(screen === "active");
 
   useEffect(() => {
     setBackend(getStorageBackend());
-    loadAppState().then(({ settings: s, sessions: hist }) => {
+    loadAppState().then(({ settings: s, sessions: hist, syncError: err }) => {
       setSettings(s);
       setSessions(hist);
+      setSyncError(err);
       setHydrated(true);
     });
   }, []);
@@ -112,10 +115,20 @@ export function WorkoutApp() {
     };
     setCompletedSession(newSession);
     setSessions((prev) => [newSession, ...prev]);
+    setSaveStatus(backend === "supabase" ? "Saving to Supabase…" : "Saved locally");
     setScreen("complete");
     triggerHaptic(80);
-    await saveSession(newSession);
-  }, [elapsedSeconds, settings, tempoFlags]);
+    const result = await saveSession(newSession);
+    if (result.error) {
+      setSyncError(result.error);
+      setSaveStatus(`Saved locally (Supabase error: ${result.error})`);
+    } else if (result.savedToCloud) {
+      setSyncError(null);
+      setSaveStatus("Saved to Supabase");
+    } else {
+      setSaveStatus("Saved locally");
+    }
+  }, [backend, elapsedSeconds, settings, tempoFlags]);
 
   const handleNext = useCallback(() => {
     triggerHaptic(20);
@@ -159,6 +172,7 @@ export function WorkoutApp() {
         settings={settings}
         sessions={sessions}
         backend={backend}
+        syncError={syncError}
         onChange={handleSettingsChange}
         onStart={handleStart}
       />
@@ -193,6 +207,17 @@ export function WorkoutApp() {
           <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-white">
             Saved
           </h1>
+          {saveStatus && (
+            <p
+              className={`mt-1.5 text-xs font-medium ${
+                saveStatus.includes("error")
+                  ? "text-amber-300"
+                  : "text-zinc-400"
+              }`}
+            >
+              {saveStatus}
+            </p>
+          )}
 
           <div className="mt-8 grid w-full grid-cols-3 gap-2.5">
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3">

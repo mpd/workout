@@ -28,6 +28,7 @@ interface SetupScreenProps {
   settings: WeightSettings;
   sessions: WorkoutSession[];
   backend: StorageBackend;
+  syncError?: string | null;
   onChange: (next: WeightSettings) => void;
   onStart: () => void;
 }
@@ -158,6 +159,7 @@ export function SetupScreen({
   settings,
   sessions,
   backend,
+  syncError,
   onChange,
   onStart,
 }: SetupScreenProps) {
@@ -185,6 +187,11 @@ export function SetupScreen({
 
       {/* Main content */}
       <main className="flex-1 space-y-4 overflow-y-auto px-4 pb-28">
+        {syncError && (
+          <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
+            Supabase error: {syncError}
+          </div>
+        )}
         {/* 2.5 lb Adders */}
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3">
           <div className="mb-2 flex items-center justify-between">
