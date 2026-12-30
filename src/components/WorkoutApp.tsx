@@ -34,7 +34,7 @@ import { triggerHaptic } from "@/lib/sound";
 import { useWakeLock } from "@/lib/useWakeLock";
 import { SetupScreen } from "./SetupScreen";
 import { FormDiagram } from "./FormDiagram";
-import { RestTimer } from "./RestTimer";
+import { CountdownRing, RestTimer } from "./RestTimer";
 
 type Screen = "setup" | "active" | "complete";
 
@@ -465,6 +465,7 @@ export function WorkoutApp() {
 
         {currentStep.kind === "rest" && (
           <RestTimer
+            key={currentStep.key}
             durationSeconds={currentStep.durationSeconds}
             nextLabel={currentStep.nextLabel}
             nextWeightText={currentStep.nextWeightText}
@@ -475,48 +476,54 @@ export function WorkoutApp() {
         )}
 
         {currentStep.kind === "transition" && (
-          <div className="flex flex-1 flex-col items-center justify-center gap-5 py-6 text-center">
-            <span className="rounded-full bg-amber-400/15 px-3.5 py-1 text-xs font-bold uppercase tracking-widest text-amber-300 ring-1 ring-amber-400/30">
-              Block {currentStep.nextBlockNumber}
-            </span>
+          <div className="flex flex-1 flex-col items-center justify-between gap-4 py-2 text-center">
+            <CountdownRing
+              key={currentStep.key}
+              durationSeconds={currentStep.restDurationSeconds}
+              label={`Rest · Block ${currentStep.nextBlockNumber}`}
+              soundEnabled={settings.soundEnabled}
+              onComplete={handleNext}
+              size="md"
+            />
 
-            <div>
-              <h1 className="text-3xl font-extrabold tracking-tight text-white">
-                {currentStep.title}
-              </h1>
-              <p className="mt-2 text-sm text-zinc-300">
-                {currentStep.instruction}
-              </p>
-            </div>
-
-            <div className="flex w-full items-center justify-center gap-3 rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-              <div className="text-center">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                  From
-                </p>
-                <p className="mt-1 text-lg font-bold text-zinc-400 line-through">
-                  {currentStep.fromText}
+            <div className="w-full space-y-3">
+              <div>
+                <h1 className="text-2xl font-extrabold tracking-tight text-white">
+                  {currentStep.title}
+                </h1>
+                <p className="mt-1 text-sm text-zinc-400">
+                  {currentStep.instruction}
                 </p>
               </div>
-              <ArrowRight className="h-6 w-6 text-lime-400" />
-              <div className="text-center">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-lime-400">
-                  Set To
+
+              <div className="flex w-full items-center justify-center gap-3 rounded-3xl border border-zinc-800 bg-zinc-900/80 p-4">
+                <div className="text-center">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    From
+                  </p>
+                  <p className="mt-1 text-lg font-bold text-zinc-400 line-through">
+                    {currentStep.fromText}
+                  </p>
+                </div>
+                <ArrowRight className="h-6 w-6 text-lime-400" />
+                <div className="text-center">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-lime-400">
+                    Set To
+                  </p>
+                  <p className="mt-1 text-2xl font-extrabold text-lime-300">
+                    {currentStep.toText}
+                  </p>
+                </div>
+              </div>
+
+              <div className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/50 px-4 py-3 text-left">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  Up Next · Block {currentStep.nextBlockNumber} ({currentStep.nextBlockTitle})
                 </p>
-                <p className="mt-1 text-2xl font-extrabold text-lime-300">
-                  {currentStep.toText}
+                <p className="mt-0.5 text-base font-bold text-white">
+                  {currentStep.nextExerciseName}
                 </p>
               </div>
-            </div>
-
-            <div className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4 text-left">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Starting Block {currentStep.nextBlockNumber}:{" "}
-                {currentStep.nextBlockTitle}
-              </p>
-              <p className="mt-1 text-base font-bold text-white">
-                {currentStep.nextExerciseName}
-              </p>
             </div>
           </div>
         )}
@@ -534,9 +541,7 @@ export function WorkoutApp() {
               ? currentStep.isLastInWorkout
                 ? "Finish"
                 : "Next"
-              : currentStep.kind === "rest"
-              ? "Skip rest"
-              : "Next"}
+              : "Skip rest"}
           </span>
           <ArrowRight className="h-6 w-6" />
         </button>

@@ -67,6 +67,7 @@ export type WorkoutStep =
       kind: "transition";
       key: string;
       transitionNumber: 1 | 2;
+      restDurationSeconds: number;
       title: string;
       instruction: string;
       fromText: string;
