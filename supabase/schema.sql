@@ -32,6 +32,10 @@ create index if not exists workout_sessions_completed_at_idx
 
 -- Single-user personal tracker starter policies.
 -- For multi-user or public deployments, add Supabase Auth and scope by auth.uid().
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.workout_preferences to anon, authenticated;
+grant select, insert, update, delete on table public.workout_sessions to anon, authenticated;
+
 alter table public.workout_preferences enable row level security;
 alter table public.workout_sessions enable row level security;
 
