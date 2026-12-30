@@ -1,0 +1,10 @@
+{
+  "name": "PowerBlock Workout",
+  "short_name": "PowerBlock",
+  "description": "Full-body PowerBlock dumbbell workout tracker",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "orientation": "portrait"
+}
