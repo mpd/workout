@@ -1,14 +1,20 @@
 import {
-  ExerciseId,
+  formatNumber,
+  getLevelForBase,
+  getTotalWeight,
+} from "./powerblock";
+import {
   ExerciseMeta,
+  ExerciseId,
   WeightSettings,
   WorkoutStep,
 } from "./types";
 
 export const DEFAULT_SETTINGS: WeightSettings = {
-  heavy: 40,
-  moderate: 30,
-  single: 45,
+  heavy: 35, // Purple
+  moderate: 25, // White
+  single: 45, // Green
+  adders: 0,
   unit: "lb",
   rounds: 3,
   rdlMode: "two-leg",
@@ -158,12 +164,32 @@ export function formatWeight(
   dumbbellCount: 1 | 2,
   unit: "lb" | "kg"
 ): string {
-  return dumbbellCount === 2 ? `2 × ${weight} ${unit}` : `1 × ${weight} ${unit}`;
+  const w = formatNumber(weight);
+  return dumbbellCount === 2 ? `2 × ${w} ${unit}` : `1 × ${w} ${unit}`;
+}
+
+export function formatColorWeight(
+  colorName: string,
+  totalWeight: number,
+  dumbbellCount: 1 | 2,
+  unit: "lb" | "kg"
+): string {
+  const w = formatNumber(totalWeight);
+  const count = dumbbellCount === 2 ? "2×" : "1×";
+  return `${count} ${colorName} · ${w} ${unit}`;
 }
 
 export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
   const steps: WorkoutStep[] = [];
-  const { heavy, moderate, single, unit, rounds, rdlMode } = settings;
+  const { heavy, moderate, single, adders, unit, rounds, rdlMode } = settings;
+
+  const heavyLevel = getLevelForBase(heavy);
+  const moderateLevel = getLevelForBase(moderate);
+  const singleLevel = getLevelForBase(single);
+
+  const heavyTotal = getTotalWeight(heavy, adders);
+  const moderateTotal = getTotalWeight(moderate, adders);
+  const singleTotal = getTotalWeight(single, adders);
 
   const rdl = EXERCISES[rdlMode === "kickstand" ? "rdl-kickstand" : "rdl-two-leg"];
   const row = EXERCISES["bent-over-row"];
@@ -183,7 +209,9 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
       round: r,
       totalRounds: rounds,
       exercise: rdl,
-      weightPerBell: heavy,
+      weightPerBell: heavyTotal,
+      colorLevel: heavyLevel,
+      adders,
       dumbbellCount: 2,
       unit,
       restAfterSeconds: rdl.restSeconds,
@@ -195,7 +223,8 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
       durationSeconds: rdl.restSeconds,
       blockNumber: 1,
       nextLabel: `1B · ${row.shortName}`,
-      nextWeightText: formatWeight(heavy, 2, unit),
+      nextWeightText: formatColorWeight(heavyLevel.name, heavyTotal, 2, unit),
+      nextColorLevel: heavyLevel,
       nextExerciseId: row.id,
       isBlockTransition: false,
     });
@@ -208,7 +237,9 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
       round: r,
       totalRounds: rounds,
       exercise: row,
-      weightPerBell: heavy,
+      weightPerBell: heavyTotal,
+      colorLevel: heavyLevel,
+      adders,
       dumbbellCount: 2,
       unit,
       restAfterSeconds: row.restSeconds,
@@ -222,7 +253,8 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
         durationSeconds: row.restSeconds,
         blockNumber: 1,
         nextLabel: `Round ${r + 1} · 1A · ${rdl.shortName}`,
-        nextWeightText: formatWeight(heavy, 2, unit),
+        nextWeightText: formatColorWeight(heavyLevel.name, heavyTotal, 2, unit),
+        nextColorLevel: heavyLevel,
         nextExerciseId: rdl.id,
         isBlockTransition: false,
       });
@@ -230,13 +262,14 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
   }
 
   // Transition 1
-  const diff = heavy - moderate;
+  const diff = heavyTotal - moderateTotal;
+  const adderNote = adders > 0 ? ` (keep ${adders} adder${adders > 1 ? "s" : ""})` : "";
   const diffText =
     diff > 0
-      ? `Lower both by ${diff} ${unit}.`
+      ? `Move both pins to ${moderateLevel.name} (down ${formatNumber(diff)} ${unit})${adderNote}.`
       : diff < 0
-      ? `Raise both by ${Math.abs(diff)} ${unit}.`
-      : `Keep both at ${moderate} ${unit}.`;
+      ? `Move both pins to ${moderateLevel.name} (up ${formatNumber(Math.abs(diff))} ${unit})${adderNote}.`
+      : `Keep both pins on ${moderateLevel.name}${adderNote}.`;
 
   steps.push({
     kind: "transition",
@@ -245,12 +278,15 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
     restDurationSeconds: row.restSeconds,
     title: "Adjust for Block 2",
     instruction: diffText,
-    fromText: formatWeight(heavy, 2, unit),
-    toText: formatWeight(moderate, 2, unit),
+    fromText: formatWeight(heavyTotal, 2, unit),
+    toText: formatWeight(moderateTotal, 2, unit),
+    fromColorLevel: heavyLevel,
+    toColorLevel: moderateLevel,
+    adders,
     nextBlockTitle: "Moderate Dual",
     nextBlockNumber: 2,
     nextExerciseName: floorPress.shortName,
-    nextWeightPerBell: moderate,
+    nextWeightPerBell: moderateTotal,
     nextDumbbellCount: 2,
     unit,
   });
@@ -266,7 +302,9 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
       round: r,
       totalRounds: rounds,
       exercise: floorPress,
-      weightPerBell: moderate,
+      weightPerBell: moderateTotal,
+      colorLevel: moderateLevel,
+      adders,
       dumbbellCount: 2,
       unit,
       restAfterSeconds: floorPress.restSeconds,
@@ -278,7 +316,8 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
       durationSeconds: floorPress.restSeconds,
       blockNumber: 2,
       nextLabel: `2B · ${ohp.shortName}`,
-      nextWeightText: formatWeight(moderate, 2, unit),
+      nextWeightText: formatColorWeight(moderateLevel.name, moderateTotal, 2, unit),
+      nextColorLevel: moderateLevel,
       nextExerciseId: ohp.id,
       isBlockTransition: false,
     });
@@ -291,7 +330,9 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
       round: r,
       totalRounds: rounds,
       exercise: ohp,
-      weightPerBell: moderate,
+      weightPerBell: moderateTotal,
+      colorLevel: moderateLevel,
+      adders,
       dumbbellCount: 2,
       unit,
       restAfterSeconds: ohp.restSeconds,
@@ -305,7 +346,8 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
         durationSeconds: ohp.restSeconds,
         blockNumber: 2,
         nextLabel: `Round ${r + 1} · 2A · ${floorPress.shortName}`,
-        nextWeightText: formatWeight(moderate, 2, unit),
+        nextWeightText: formatColorWeight(moderateLevel.name, moderateTotal, 2, unit),
+        nextColorLevel: moderateLevel,
         nextExerciseId: floorPress.id,
         isBlockTransition: false,
       });
@@ -319,13 +361,16 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
     transitionNumber: 2,
     restDurationSeconds: ohp.restSeconds,
     title: "Switch to Single Dumbbell",
-    instruction: `Set one aside. Set the other to ${single} ${unit}.`,
-    fromText: formatWeight(moderate, 2, unit),
-    toText: formatWeight(single, 1, unit),
+    instruction: `Set one aside. Move pin to ${singleLevel.name} (${formatNumber(singleTotal)} ${unit})${adderNote}.`,
+    fromText: formatWeight(moderateTotal, 2, unit),
+    toText: formatWeight(singleTotal, 1, unit),
+    fromColorLevel: moderateLevel,
+    toColorLevel: singleLevel,
+    adders,
     nextBlockTitle: "Single Finisher",
     nextBlockNumber: 3,
     nextExerciseName: goblet.shortName,
-    nextWeightPerBell: single,
+    nextWeightPerBell: singleTotal,
     nextDumbbellCount: 1,
     unit,
   });
@@ -341,7 +386,9 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
       round: r,
       totalRounds: rounds,
       exercise: goblet,
-      weightPerBell: single,
+      weightPerBell: singleTotal,
+      colorLevel: singleLevel,
+      adders,
       dumbbellCount: 1,
       unit,
       restAfterSeconds: goblet.restSeconds,
@@ -353,7 +400,8 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
       durationSeconds: goblet.restSeconds,
       blockNumber: 3,
       nextLabel: `3B · ${carry.shortName}`,
-      nextWeightText: formatWeight(single, 1, unit),
+      nextWeightText: formatColorWeight(singleLevel.name, singleTotal, 1, unit),
+      nextColorLevel: singleLevel,
       nextExerciseId: carry.id,
       isBlockTransition: false,
     });
@@ -367,7 +415,9 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
       round: r,
       totalRounds: rounds,
       exercise: carry,
-      weightPerBell: single,
+      weightPerBell: singleTotal,
+      colorLevel: singleLevel,
+      adders,
       dumbbellCount: 1,
       unit,
       restAfterSeconds: carry.restSeconds,
@@ -381,7 +431,8 @@ export function buildWorkoutSteps(settings: WeightSettings): WorkoutStep[] {
         durationSeconds: carry.restSeconds,
         blockNumber: 3,
         nextLabel: `Round ${r + 1} · 3A · ${goblet.shortName}`,
-        nextWeightText: formatWeight(single, 1, unit),
+        nextWeightText: formatColorWeight(singleLevel.name, singleTotal, 1, unit),
+        nextColorLevel: singleLevel,
         nextExerciseId: goblet.id,
         isBlockTransition: false,
       });

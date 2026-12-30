@@ -18,8 +18,14 @@ import {
   WorkoutSession,
 } from "@/lib/types";
 import {
+  formatNumber,
+  getLevelForBase,
+  getTotalWeight,
+} from "@/lib/powerblock";
+import {
   buildWorkoutSteps,
   DEFAULT_SETTINGS,
+  formatColorWeight,
   formatDuration,
   formatWeight,
   getWorkoutsThisWeek,
@@ -98,10 +104,10 @@ export function WorkoutApp() {
       durationSeconds: Math.max(1, elapsedSeconds),
       rounds: settings.rounds,
       rdlMode: settings.rdlMode,
-      heavyWeight: settings.heavy,
-      moderateWeight: settings.moderate,
-      singleWeight: settings.single,
-      unit: settings.unit,
+      heavyWeight: getTotalWeight(settings.heavy, settings.adders),
+      moderateWeight: getTotalWeight(settings.moderate, settings.adders),
+      singleWeight: getTotalWeight(settings.single, settings.adders),
+      unit: "lb",
       tempoFlags,
     };
     setCompletedSession(newSession);
@@ -220,7 +226,7 @@ export function WorkoutApp() {
               Weights {sameUnit ? "vs. Last" : ""}
             </p>
             <div className="flex justify-between py-1">
-              <span>Heavy Dual</span>
+              <span>Heavy Dual ({getLevelForBase(settings.heavy).name})</span>
               <span className="font-bold tabular-nums text-white">
                 {formatWeight(
                   completedSession.heavyWeight,
@@ -234,7 +240,7 @@ export function WorkoutApp() {
               </span>
             </div>
             <div className="flex justify-between py-1">
-              <span>Moderate Dual</span>
+              <span>Moderate Dual ({getLevelForBase(settings.moderate).name})</span>
               <span className="font-bold tabular-nums text-white">
                 {formatWeight(
                   completedSession.moderateWeight,
@@ -248,7 +254,7 @@ export function WorkoutApp() {
               </span>
             </div>
             <div className="flex justify-between py-1">
-              <span>Single</span>
+              <span>Single ({getLevelForBase(settings.single).name})</span>
               <span className="font-bold tabular-nums text-white">
                 {formatWeight(
                   completedSession.singleWeight,
@@ -358,11 +364,24 @@ export function WorkoutApp() {
                 </span>
               </div>
 
-              <div className="rounded-xl bg-lime-400/15 px-3 py-1.5 text-sm font-extrabold text-lime-300 ring-1 ring-lime-400/40">
-                {formatWeight(
-                  currentStep.weightPerBell,
-                  currentStep.dumbbellCount,
-                  currentStep.unit
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-extrabold ring-1 ${currentStep.colorLevel.chipClass}`}
+              >
+                <span
+                  className={`h-3 w-3 rounded-sm ${currentStep.colorLevel.swatchClass}`}
+                />
+                <span>
+                  {formatColorWeight(
+                    currentStep.colorLevel.name,
+                    currentStep.weightPerBell,
+                    currentStep.dumbbellCount,
+                    currentStep.unit
+                  )}
+                </span>
+                {currentStep.adders > 0 && (
+                  <span className="text-[11px] font-semibold opacity-75">
+                    (+{formatNumber(currentStep.adders * 2.5)})
+                  </span>
                 )}
               </div>
             </div>
@@ -469,6 +488,7 @@ export function WorkoutApp() {
             durationSeconds={currentStep.durationSeconds}
             nextLabel={currentStep.nextLabel}
             nextWeightText={currentStep.nextWeightText}
+            nextColorLevel={currentStep.nextColorLevel}
             nextExerciseId={currentStep.nextExerciseId}
             soundEnabled={settings.soundEnabled}
             onComplete={handleNext}
@@ -497,21 +517,42 @@ export function WorkoutApp() {
               </div>
 
               <div className="flex w-full items-center justify-center gap-3 rounded-3xl border border-zinc-800 bg-zinc-900/80 p-4">
-                <div className="text-center">
+                <div className="flex flex-col items-center text-center">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                     From
                   </p>
-                  <p className="mt-1 text-lg font-bold text-zinc-400 line-through">
+                  <div className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-bold text-zinc-400 line-through">
+                    <span
+                      className={`h-3 w-3 rounded-sm opacity-60 ${currentStep.fromColorLevel.swatchClass}`}
+                    />
+                    {currentStep.fromColorLevel.name}
+                  </div>
+                  <p className="mt-0.5 text-xs tabular-nums text-zinc-500">
                     {currentStep.fromText}
                   </p>
                 </div>
-                <ArrowRight className="h-6 w-6 text-lime-400" />
-                <div className="text-center">
+
+                <ArrowRight className="h-6 w-6 shrink-0 text-lime-400" />
+
+                <div className="flex flex-col items-center text-center">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-lime-400">
                     Set To
                   </p>
-                  <p className="mt-1 text-2xl font-extrabold text-lime-300">
+                  <div
+                    className={`mt-1.5 inline-flex items-center gap-2 rounded-xl px-3 py-1 text-lg font-extrabold ring-1 ${currentStep.toColorLevel.chipClass}`}
+                  >
+                    <span
+                      className={`h-3.5 w-3.5 rounded-sm ${currentStep.toColorLevel.swatchClass}`}
+                    />
+                    {currentStep.toColorLevel.name}
+                  </div>
+                  <p className="mt-1 text-sm font-bold tabular-nums text-white">
                     {currentStep.toText}
+                    {currentStep.adders > 0 && (
+                      <span className="ml-1 text-xs font-medium text-zinc-400">
+                        ({currentStep.adders} add)
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>

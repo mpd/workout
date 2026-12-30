@@ -1,3 +1,5 @@
+import { AdderCount, PowerBlockLevel } from "./powerblock";
+
 export type BlockKey = "heavy" | "moderate" | "single";
 export type RdlMode = "two-leg" | "kickstand";
 export type WeightUnit = "lb" | "kg";
@@ -12,9 +14,12 @@ export type ExerciseId =
   | "suitcase-carry";
 
 export interface WeightSettings {
+  /** Base PowerBlock pin weight (5, 15, 25, 35, 45 lb) */
   heavy: number;
   moderate: number;
   single: number;
+  /** Number of 2.5 lb adder weights per dumbbell (0, 1, or 2) */
+  adders: AdderCount;
   unit: WeightUnit;
   rounds: 2 | 3;
   rdlMode: RdlMode;
@@ -48,6 +53,8 @@ export type WorkoutStep =
       totalRounds: number;
       exercise: ExerciseMeta;
       weightPerBell: number;
+      colorLevel: PowerBlockLevel;
+      adders: AdderCount;
       dumbbellCount: 1 | 2;
       unit: WeightUnit;
       restAfterSeconds: number;
@@ -60,6 +67,7 @@ export type WorkoutStep =
       blockNumber: 1 | 2 | 3;
       nextLabel: string;
       nextWeightText: string;
+      nextColorLevel: PowerBlockLevel;
       nextExerciseId: ExerciseId;
       isBlockTransition: false;
     }
@@ -72,6 +80,9 @@ export type WorkoutStep =
       instruction: string;
       fromText: string;
       toText: string;
+      fromColorLevel: PowerBlockLevel;
+      toColorLevel: PowerBlockLevel;
+      adders: AdderCount;
       nextBlockTitle: string;
       nextBlockNumber: 2 | 3;
       nextExerciseName: string;

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FormDiagram } from "./FormDiagram";
 import { ExerciseId } from "@/lib/types";
+import { PowerBlockLevel } from "@/lib/powerblock";
 import { playRestCompleteChime, triggerHaptic } from "@/lib/sound";
 
 interface CountdownRingProps {
@@ -159,6 +160,7 @@ interface RestTimerProps {
   durationSeconds: number;
   nextLabel: string;
   nextWeightText: string;
+  nextColorLevel: PowerBlockLevel;
   nextExerciseId: ExerciseId;
   soundEnabled: boolean;
   onComplete: () => void;
@@ -168,6 +170,7 @@ export function RestTimer({
   durationSeconds,
   nextLabel,
   nextWeightText,
+  nextColorLevel,
   nextExerciseId,
   soundEnabled,
   onComplete,
@@ -188,7 +191,12 @@ export function RestTimer({
             </p>
             <p className="text-base font-bold text-white">{nextLabel}</p>
           </div>
-          <span className="shrink-0 rounded-xl bg-lime-400/15 px-3 py-1.5 text-sm font-bold text-lime-300 ring-1 ring-lime-400/30">
+          <span
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold ring-1 ${nextColorLevel.chipClass}`}
+          >
+            <span
+              className={`h-2.5 w-2.5 rounded-sm ${nextColorLevel.swatchClass}`}
+            />
             {nextWeightText}
           </span>
         </div>

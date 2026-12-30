@@ -12,10 +12,16 @@ import {
 } from "lucide-react";
 import { StorageBackend, WeightSettings, WorkoutSession } from "@/lib/types";
 import {
-  formatDuration,
-  formatWeight,
-  getWorkoutsThisWeek,
-} from "@/lib/workout";
+  AdderCount,
+  BASE_MAX,
+  BASE_MIN,
+  BASE_STEP,
+  formatNumber,
+  getLevelForBase,
+  getTotalWeight,
+  POWERBLOCK_LEVELS,
+} from "@/lib/powerblock";
+import { formatDuration, getWorkoutsThisWeek } from "@/lib/workout";
 import { triggerHaptic } from "@/lib/sound";
 
 interface SetupScreenProps {
@@ -29,13 +35,11 @@ interface SetupScreenProps {
 interface WeightRowProps {
   label: string;
   subtitle: string;
-  value: number;
+  baseWeight: number;
+  adders: AdderCount;
   lastValue?: number;
-  lastUnit?: "lb" | "kg";
   count: 1 | 2;
-  unit: "lb" | "kg";
-  accent: string;
-  onChange: (v: number) => void;
+  onChange: (nextBase: number) => void;
 }
 
 function DeltaBadge({
@@ -56,7 +60,7 @@ function DeltaBadge({
           : "bg-amber-400/15 text-amber-300"
       }`}
     >
-      {positive ? `+${diff}` : diff}
+      {positive ? `+${formatNumber(diff)}` : formatNumber(diff)}
     </span>
   );
 }
@@ -64,57 +68,61 @@ function DeltaBadge({
 function WeightRow({
   label,
   subtitle,
-  value,
+  baseWeight,
+  adders,
   lastValue,
-  lastUnit,
   count,
-  unit,
-  accent,
   onChange,
 }: WeightRowProps) {
-  const step = unit === "lb" ? 5 : 2;
-  const min = unit === "lb" ? 5 : 2;
-  const max = unit === "lb" ? 130 : 60;
+  const level = getLevelForBase(baseWeight);
+  const totalWeight = getTotalWeight(baseWeight, adders);
+  const canCompare = typeof lastValue === "number";
 
   const update = (delta: number) => {
-    const next = Math.max(min, Math.min(max, value + delta));
+    const next = Math.max(BASE_MIN, Math.min(BASE_MAX, baseWeight + delta));
     onChange(next);
     triggerHaptic(12);
   };
 
-  const canCompare = typeof lastValue === "number" && lastUnit === unit;
-
   return (
     <div className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/80 p-3.5">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className={`h-2 w-2 rounded-full ${accent}`} />
+        <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-bold text-white">{label}</p>
-          {canCompare && <DeltaBadge current={value} previous={lastValue} />}
+          {canCompare && <DeltaBadge current={totalWeight} previous={lastValue} />}
         </div>
         <p className="mt-0.5 text-xs text-zinc-400">{subtitle}</p>
-        {canCompare && (
-          <p className="mt-0.5 text-[11px] tabular-nums text-zinc-500">
-            Last: {lastValue} {unit}
-          </p>
-        )}
+        <div className="mt-1.5 flex items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold ring-1 ${level.chipClass}`}
+          >
+            <span className={`h-2.5 w-2.5 rounded-sm ${level.swatchClass}`} />
+            {level.name}
+          </span>
+          {canCompare && (
+            <span className="text-[11px] tabular-nums text-zinc-500">
+              Last: {formatNumber(lastValue)} lb
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={() => update(-step)}
+          onClick={() => update(-BASE_STEP)}
+          disabled={baseWeight <= BASE_MIN}
           aria-label={`Decrease ${label}`}
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-800 text-zinc-100 active:scale-95 active:bg-zinc-700"
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-800 text-zinc-100 active:scale-95 active:bg-zinc-700 disabled:opacity-35"
         >
           <Minus className="h-5 w-5" />
         </button>
 
         <div className="w-[74px] text-center">
           <div className="text-xl font-extrabold tabular-nums text-white">
-            {value}
+            {formatNumber(totalWeight)}
             <span className="ml-0.5 text-xs font-semibold text-zinc-400">
-              {unit}
+              lb
             </span>
           </div>
           <div className="text-[10px] font-medium uppercase tracking-wide text-zinc-500">
@@ -124,9 +132,10 @@ function WeightRow({
 
         <button
           type="button"
-          onClick={() => update(step)}
+          onClick={() => update(BASE_STEP)}
+          disabled={baseWeight >= BASE_MAX}
           aria-label={`Increase ${label}`}
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-800 text-zinc-100 active:scale-95 active:bg-zinc-700"
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-800 text-zinc-100 active:scale-95 active:bg-zinc-700 disabled:opacity-35"
         >
           <Plus className="h-5 w-5" />
         </button>
@@ -137,13 +146,12 @@ function WeightRow({
 
 function formatWeightWithDelta(
   weight: number,
-  prevWeight: number | undefined,
-  sameUnit: boolean
+  prevWeight: number | undefined
 ) {
-  if (!sameUnit || typeof prevWeight !== "number") return `${weight}`;
+  if (typeof prevWeight !== "number") return `${formatNumber(weight)}`;
   const diff = weight - prevWeight;
-  if (diff === 0) return `${weight}`;
-  return `${weight} (${diff > 0 ? `+${diff}` : diff})`;
+  if (diff === 0) return `${formatNumber(weight)}`;
+  return `${formatNumber(weight)} (${diff > 0 ? `+${formatNumber(diff)}` : formatNumber(diff)})`;
 }
 
 export function SetupScreen({
@@ -156,66 +164,70 @@ export function SetupScreen({
   const [showHistory, setShowHistory] = useState(true);
   const weekCount = getWorkoutsThisWeek(sessions);
   const lastSession = sessions[0];
-
-  const handleUnitToggle = () => {
-    const nextUnit = settings.unit === "lb" ? "kg" : "lb";
-    const convert = (w: number) =>
-      nextUnit === "kg"
-        ? Math.max(2, Math.round((w * 0.453592) / 2) * 2)
-        : Math.max(5, Math.round((w / 0.453592) / 5) * 5);
-
-    onChange({
-      ...settings,
-      unit: nextUnit,
-      heavy: convert(settings.heavy),
-      moderate: convert(settings.moderate),
-      single: convert(settings.single),
-    });
-  };
+  const heavyLevel = getLevelForBase(settings.heavy);
+  const heavyTotal = getTotalWeight(settings.heavy, settings.adders);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-zinc-950">
       {/* Header */}
       <header className="safe-top flex items-center justify-between px-4 pb-3">
-        <div>
-          <div className="flex items-center gap-2 text-lime-400">
-            <Dumbbell className="h-5 w-5" />
-            <h1 className="text-xl font-extrabold tracking-tight text-white">
-              PowerBlock Full Body
-            </h1>
-          </div>
+        <div className="flex items-center gap-2 text-lime-400">
+          <Dumbbell className="h-5 w-5" />
+          <h1 className="text-xl font-extrabold tracking-tight text-white">
+            PowerBlock Full Body
+          </h1>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-bold tabular-nums text-zinc-300">
-            {weekCount}/2 this week
-          </span>
-          <button
-            type="button"
-            onClick={handleUnitToggle}
-            className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-bold uppercase text-zinc-300 active:bg-zinc-800"
-          >
-            {settings.unit}
-          </button>
-        </div>
+        <span className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-bold tabular-nums text-zinc-300">
+          {weekCount}/2 this week
+        </span>
       </header>
 
       {/* Main content */}
       <main className="flex-1 space-y-4 overflow-y-auto px-4 pb-28">
+        {/* 2.5 lb Adders */}
+        <section className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+              2.5 lb Adders (per dumbbell)
+            </p>
+            <span className="text-[11px] font-semibold tabular-nums text-zinc-500">
+              +{formatNumber(settings.adders * 2.5)} lb
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {([0, 1, 2] as AdderCount[]).map((count) => (
+              <button
+                key={count}
+                type="button"
+                onClick={() => {
+                  onChange({ ...settings, adders: count });
+                  triggerHaptic(10);
+                }}
+                className={`rounded-xl py-2 text-xs font-bold transition ${
+                  settings.adders === count
+                    ? "bg-white text-zinc-950"
+                    : "bg-zinc-800/80 text-zinc-300"
+                }`}
+              >
+                {count === 0 ? "0" : `${count} (+${formatNumber(count * 2.5)})`}
+              </button>
+            ))}
+          </div>
+        </section>
+
         {/* The 3 Weights */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between px-0.5">
             <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-              Weights
+              Weights (10 lb steps)
             </h2>
             <span className="text-[11px] font-medium text-zinc-500">
               {lastSession
-                ? `Prefilled from ${new Date(
-                    lastSession.completedAt
-                  ).toLocaleDateString(undefined, {
-                    month: "short",
-                    day: "numeric",
-                  })}`
+                ? `From ${new Date(lastSession.completedAt).toLocaleDateString(
+                    undefined,
+                    { month: "short", day: "numeric" }
+                  )}`
                 : backend === "supabase"
                 ? "Supabase"
                 : "Local"}
@@ -225,38 +237,42 @@ export function SetupScreen({
           <WeightRow
             label="Heavy Dual"
             subtitle="RDL · Bent-Over Row"
-            value={settings.heavy}
+            baseWeight={settings.heavy}
+            adders={settings.adders}
             lastValue={lastSession?.heavyWeight}
-            lastUnit={lastSession?.unit}
             count={2}
-            unit={settings.unit}
-            accent="bg-lime-400"
             onChange={(heavy) => onChange({ ...settings, heavy })}
           />
 
           <WeightRow
             label="Moderate Dual"
             subtitle="Floor Press · Overhead Press"
-            value={settings.moderate}
+            baseWeight={settings.moderate}
+            adders={settings.adders}
             lastValue={lastSession?.moderateWeight}
-            lastUnit={lastSession?.unit}
             count={2}
-            unit={settings.unit}
-            accent="bg-sky-400"
             onChange={(moderate) => onChange({ ...settings, moderate })}
           />
 
           <WeightRow
             label="Single"
             subtitle="Goblet Squat · Suitcase Carry"
-            value={settings.single}
+            baseWeight={settings.single}
+            adders={settings.adders}
             lastValue={lastSession?.singleWeight}
-            lastUnit={lastSession?.unit}
             count={1}
-            unit={settings.unit}
-            accent="bg-amber-400"
             onChange={(single) => onChange({ ...settings, single })}
           />
+
+          {/* Compact color legend */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5 px-1 pt-0.5 text-[10px] text-zinc-500">
+            {POWERBLOCK_LEVELS.map((lvl) => (
+              <span key={lvl.name} className="inline-flex items-center gap-1">
+                <span className={`h-2 w-2 rounded-sm ${lvl.swatchClass}`} />
+                {lvl.name} {formatNumber(getTotalWeight(lvl.base, settings.adders))}
+              </span>
+            ))}
+          </div>
         </section>
 
         {/* Options */}
@@ -346,7 +362,6 @@ export function SetupScreen({
               <div className="divide-y divide-zinc-800/80 border-t border-zinc-800 px-4">
                 {sessions.slice(0, 8).map((s, idx) => {
                   const prev = sessions[idx + 1];
-                  const sameUnit = prev?.unit === s.unit;
                   const d = new Date(s.completedAt);
                   const dateLabel = d.toLocaleDateString(undefined, {
                     weekday: "short",
@@ -354,7 +369,6 @@ export function SetupScreen({
                     day: "numeric",
                   });
                   const improved =
-                    sameUnit &&
                     prev &&
                     (s.heavyWeight > prev.heavyWeight ||
                       s.moderateWeight > prev.moderateWeight ||
@@ -385,22 +399,19 @@ export function SetupScreen({
                         >
                           {formatWeightWithDelta(
                             s.heavyWeight,
-                            prev?.heavyWeight,
-                            sameUnit
+                            prev?.heavyWeight
                           )}{" "}
                           /{" "}
                           {formatWeightWithDelta(
                             s.moderateWeight,
-                            prev?.moderateWeight,
-                            sameUnit
+                            prev?.moderateWeight
                           )}{" "}
                           /{" "}
                           {formatWeightWithDelta(
                             s.singleWeight,
-                            prev?.singleWeight,
-                            sameUnit
+                            prev?.singleWeight
                           )}{" "}
-                          <span className="text-zinc-500">{s.unit}</span>
+                          <span className="text-zinc-500">lb</span>
                         </div>
                       </div>
                     </div>
@@ -416,8 +427,12 @@ export function SetupScreen({
       <div className="safe-bottom fixed inset-x-0 bottom-0 mx-auto w-full max-w-md border-t border-zinc-800/80 bg-zinc-950/95 px-4 pt-3 backdrop-blur">
         <div className="mb-2 flex items-center justify-center gap-2 text-xs text-zinc-400">
           <span>Block 1:</span>
-          <span className="font-bold text-lime-300">
-            {formatWeight(settings.heavy, 2, settings.unit)}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-bold ring-1 ${heavyLevel.chipClass}`}
+          >
+            <span className={`h-2.5 w-2.5 rounded-sm ${heavyLevel.swatchClass}`} />
+            2× {heavyLevel.name} · {formatNumber(heavyTotal)} lb
+            {settings.adders > 0 ? ` (${settings.adders} add)` : ""}
           </span>
         </div>
         <button

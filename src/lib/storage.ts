@@ -1,3 +1,4 @@
+import { inferBaseAndAdders, snapToBaseWeight } from "./powerblock";
 import { getSupabaseClient } from "./supabase";
 import { StorageBackend, WeightSettings, WorkoutSession } from "./types";
 import { DEFAULT_SETTINGS } from "./workout";
@@ -65,10 +66,11 @@ export async function loadSettings(): Promise<WeightSettings> {
     if (error || !data) return local;
 
     const merged: WeightSettings = {
-      heavy: Number(data.heavy_weight) || local.heavy,
-      moderate: Number(data.moderate_weight) || local.moderate,
-      single: Number(data.single_weight) || local.single,
-      unit: data.unit === "kg" ? "kg" : "lb",
+      heavy: snapToBaseWeight(Number(data.heavy_weight) || local.heavy),
+      moderate: snapToBaseWeight(Number(data.moderate_weight) || local.moderate),
+      single: snapToBaseWeight(Number(data.single_weight) || local.single),
+      adders: local.adders,
+      unit: "lb",
       rounds: data.rounds === 2 ? 2 : 3,
       rdlMode: data.rdl_mode === "kickstand" ? "kickstand" : "two-leg",
       soundEnabled: typeof data.sound_enabled === "boolean" ? data.sound_enabled : true,
@@ -115,13 +117,19 @@ export async function loadAppState(): Promise<LoadedAppState> {
     return { settings: prefs, sessions };
   }
 
-  // Prefill weights, rounds, and RDL mode from the most recent completed workout (SQL / local)
+  // Prefill weights, adders, rounds, and RDL mode from the most recent completed workout (SQL / local)
+  const { bases, adders } = inferBaseAndAdders([
+    latest.heavyWeight,
+    latest.moderateWeight,
+    latest.singleWeight,
+  ]);
   const settings: WeightSettings = {
     ...prefs,
-    heavy: latest.heavyWeight,
-    moderate: latest.moderateWeight,
-    single: latest.singleWeight,
-    unit: latest.unit,
+    heavy: bases[0],
+    moderate: bases[1],
+    single: bases[2],
+    adders,
+    unit: "lb",
     rounds: latest.rounds,
     rdlMode: latest.rdlMode,
   };
